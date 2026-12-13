@@ -16,3 +16,8 @@ export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 // server makes a random one each time it starts, so everyone is logged out on
 // a restart.
 export const AUTH_SECRET = process.env.AUTH_SECRET || undefined;
+
+// Build 8: unpaid booking hold duration, waitlist offer window, and sweep interval.
+export const HOLD_DURATION_MS = 15 * 60 * 1000;
+export const WAITLIST_OFFER_MS = 15 * 60 * 1000;
+export const MAINTENANCE_INTERVAL_MS = 30 * 1000;
