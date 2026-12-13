@@ -98,6 +98,24 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       );
     },
 
+    async listForEvent(actorId, eventId) {
+      const organizerId = requireActor(actorId);
+      const event = await repository.findEvent(eventId);
+      if (!event) throw new DomainError('NOT_FOUND', 'Event not found');
+      if (event.organizerId !== organizerId) {
+        throw new DomainError('FORBIDDEN', 'Only the organizer of this event can view its bookings');
+      }
+      const [bookings, tiers] = await Promise.all([
+        repository.listBookingsForEvent(eventId),
+        repository.listTiersForEvent(eventId),
+      ]);
+      const tierById = new Map(tiers.map((tier) => [tier.id, tier]));
+      return bookings.map((booking) => ({
+        ...toPublicBooking(booking),
+        tierName: tierById.get(booking.tierId)?.name,
+      }));
+    },
+
     async getBooking(actorId, reference) {
       return toPublicBooking(await getOwnBooking(requireActor(actorId), reference));
     },

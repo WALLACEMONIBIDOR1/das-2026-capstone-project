@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log in or Sign up | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+    </header>
+    <main>
+      <h1>Account</h1>
+      <div class="auth-grid">
+        <section class="panel">
+          <h2>Log in</h2>
+          <form id="login-form" class="stack-form">
+            <div class="field">
+              <label for="login-email">Email</label>
+              <input id="login-email" name="email" type="email" required autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <input id="login-password" name="password" type="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="primary">Log in</button>
+            <p id="login-status" role="status" class="status"></p>
+            <p id="login-error" role="alert" class="error"></p>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>Sign up</h2>
+          <form id="signup-form" class="stack-form">
+            <div class="field">
+              <label for="signup-name">Full name</label>
+              <input id="signup-name" name="name" type="text" required autocomplete="name">
+            </div>
+            <div class="field">
+              <label for="signup-email">Email</label>
+              <input id="signup-email" name="email" type="email" required autocomplete="email">
+            </div>
+            <div class="field">
+              <label for="signup-password">Password (at least 8 characters)</label>
+              <input id="signup-password" name="password" type="password" minlength="8" required autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="signup-role">Role</label>
+              <select id="signup-role" name="role">
+                <option value="attendee">Attendee (browse &amp; book tickets)</option>
+                <option value="organizer">Organizer (create &amp; manage events)</option>
+                <option value="staff">Staff (door check-in)</option>
+              </select>
+            </div>
+            <button type="submit" class="primary">Create account</button>
+            <p id="signup-status" role="status" class="status"></p>
+            <p id="signup-error" role="alert" class="error"></p>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/js/nav.js"></script>
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
+</html>

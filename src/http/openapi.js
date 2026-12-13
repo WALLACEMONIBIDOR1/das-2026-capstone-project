@@ -116,6 +116,35 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/my/events/{id}/bookings': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'Bookings for my event',
+        description: 'Only the organizer who owns the event can view its bookings. Strips userId and chargeId.',
+        operationId: 'listEventBookings',
+        security: asUser,
+        parameters: [eventIdParam],
+        responses: {
+          200: {
+            description: 'Bookings for the event.',
+            ...json({
+              type: 'object',
+              properties: {
+                bookings: {
+                  type: 'array',
+                  items: {
+                    allOf: [ref('Booking'), { type: 'object', properties: { tierName: { type: 'string' } } }],
+                  },
+                },
+              },
+            }),
+          },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+        },
+      },
+    },
     '/api/events': {
       post: {
         tags: ['Events'],
@@ -184,6 +213,22 @@ export const openApiDocument = {
         security: [{}, { BearerAuth: [] }],
         parameters: [eventIdParam],
         responses: { 200: { description: 'The event and its tiers.', ...json(ref('EventDetail')) }, 404: errors.notFound },
+      },
+      patch: {
+        tags: ['Events'],
+        summary: 'Edit an event',
+        description: 'Only the organizer who owns the event can update its details.',
+        operationId: 'updateEvent',
+        security: asUser,
+        parameters: [eventIdParam],
+        requestBody: { required: true, ...json(ref('UpdateEvent')) },
+        responses: {
+          200: { description: 'The updated event.', ...json(ref('EventDetail')) },
+          400: errors.validation,
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+        },
       },
     },
     '/api/events/{id}/tiers': {
@@ -387,6 +432,15 @@ export const openApiDocument = {
       NewEvent: {
         type: 'object',
         required: ['title', 'city', 'startsAt'],
+        properties: {
+          title: { type: 'string', example: 'Lagos Tech Meetup' },
+          city: { type: 'string', example: 'Lagos' },
+          venue: { type: 'string', example: 'Landmark Centre' },
+          startsAt: { type: 'string', format: 'date-time', example: '2026-12-05T17:00:00Z' },
+        },
+      },
+      UpdateEvent: {
+        type: 'object',
         properties: {
           title: { type: 'string', example: 'Lagos Tech Meetup' },
           city: { type: 'string', example: 'Lagos' },

@@ -44,3 +44,11 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Why a lock variable or a second check does not work:** A second check reads the same stale number, because every request can read before any of them writes; checking twice only makes the gap smaller, not gone. A lock variable lives in one Node process, so a second server process (or a script writing to the same database) never sees it, and a forgotten unlock after an error blocks every later booking.
 - **What was wrong (or "nothing"):** If saving the booking failed after the seat was taken, the seat stayed taken forever; added a `releaseSeats` in a `catch`. I checked that the test fails without the fix by putting the Build 4 lines back: all 4 oversell tests failed, then passed again with the fix. Known gap for Build 8: two cancel requests at the same moment could both pass the status check (refunds must release seats exactly once).
 
+
+## Build 7
+
+### Prompt 1: connect the frontend, add organizer event editing & event bookings, and verify isolation
+- **What I asked:** Add `GET /api/my/events/:id/bookings` and `PATCH /api/events/:id` across both repositories and OpenAPI, rewrite `public/js/api.js` to use `fetch` with `Bearer` auth, add `session.js`, `nav.js`, `login.html`, `tickets.html`, and `organizer.html`, update `home.js`, `event.js`, and `docs.html`, and add `test/build7-connected.test.js`.
+- **What came back:** Implemented `listBookingsForEvent` in `memory.js` and `sqlite.js`, `updateEvent` in `eventService.js`, `listForEvent` in `bookingService.js`, `router.patch`, routes and OpenAPI schemas, the connected frontend pages and session/navigation helpers, and connected/isolation tests on both repositories.
+- **What was wrong (or "nothing"):** `test/openapi.test.js` maintains an explicit list of documented routes, so adding the two new endpoints required updating `test/openapi.test.js` alongside `src/http/openapi.js`. Also removed the mock `holdUntil` countdown from `public/js/pages/event.js` because the real API does not issue seat-hold expirations until Build 8.
+

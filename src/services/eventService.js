@@ -94,6 +94,19 @@ export function createEventService({ repository }) {
       return withTiers(await repository.updateEvent({ ...event, status: 'draft' }));
     },
 
+    async updateEvent(actorId, eventId, input) {
+      const event = await getOwnEvent(requireActor(actorId), eventId);
+      const patch = requireObject(input);
+      const updated = {
+        ...event,
+        title: patch.title !== undefined ? requireText(patch.title, 'title') : event.title,
+        city: patch.city !== undefined ? requireText(patch.city, 'city') : event.city,
+        venue: patch.venue !== undefined ? String(patch.venue).trim() : event.venue,
+        startsAt: patch.startsAt !== undefined ? requireDate(patch.startsAt, 'startsAt') : event.startsAt,
+      };
+      return withTiers(await repository.updateEvent(updated));
+    },
+
     // Drafts are only visible to their organizer. To anyone else they do not exist.
     async getEvent(actorId, eventId) {
       const event = await getEvent(eventId);
