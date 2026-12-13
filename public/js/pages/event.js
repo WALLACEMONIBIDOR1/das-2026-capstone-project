@@ -1,9 +1,10 @@
 import * as api from '../api.js';
-import { el, clear, formatMoney, formatDate, formatCountdown } from '../ui.js';
+import { fetchMe, getToken } from '../session.js';
+import { el, clear, formatMoney, formatDate } from '../ui.js';
 
 const page = document.querySelector('#page');
 const eventId = new URLSearchParams(location.search).get('id');
-let countdownTimer = null;
+let currentUser = null;
 
 function showError(message) {
   clear(page);
@@ -14,9 +15,9 @@ function showError(message) {
 }
 
 async function showEvent(notice) {
-  clearInterval(countdownTimer);
   clear(page);
   page.append(el('p', { role: 'status', class: 'status', text: 'Loading…' }));
+  currentUser = getToken() ? await fetchMe() : null;
   let event;
   try {
     event = await api.getEvent(eventId);
@@ -26,11 +27,25 @@ async function showEvent(notice) {
   }
   document.title = `${event.title} | Event Ticketing`;
   clear(page);
+
+  const loginHref = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  const bookingPrompt =
+    currentUser?.role === 'attendee'
+      ? null
+      : el('p', { class: 'status' }, [
+          currentUser
+            ? `Logged in as ${currentUser.role}. Only attendee accounts can book tickets.`
+            : 'To book tickets, ',
+          currentUser ? null : el('a', { href: loginHref, text: 'log in or sign up as an attendee' }),
+          currentUser ? null : '.',
+        ]);
+
   page.append(
     el('h1', { text: event.title }),
-    el('p', { class: 'meta', text: `${event.city} · ${event.venue}` }),
+    el('p', { class: 'meta', text: `${event.city}${event.venue ? ` · ${event.venue}` : ''}` }),
     el('p', { class: 'meta', text: formatDate(event.startsAt) }),
     el('p', { role: 'alert', class: 'error', id: 'notice', text: notice ?? '' }),
+    bookingPrompt,
     el('h2', { text: 'Tickets' }),
     el('ul', { class: 'tier-list' }, event.tiers.map((tier) => tierRow(event, tier))),
     el('section', { id: 'checkout', 'aria-live': 'polite' }),
@@ -43,8 +58,14 @@ function tierRow(event, tier) {
   const inputId = `qty-${tier.id}`;
   const message = el('p', { role: 'alert', class: 'error', text: '' });
 
-  const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max, value: 1, disabled: soldOut });
-  const button = el('button', { type: 'submit', class: 'primary', disabled: soldOut, text: soldOut ? 'Sold out' : 'Book' });
+  const canBook = currentUser?.role === 'attendee';
+  const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max, value: 1, disabled: soldOut || !canBook });
+  const button = el('button', {
+    type: 'submit',
+    class: 'primary',
+    disabled: soldOut || !canBook,
+    text: soldOut ? 'Sold out' : canBook ? 'Book' : 'Attendee login required',
+  });
 
   const form = el('form', { class: 'tier-form' }, [
     el('label', { for: inputId, text: 'Quantity' }),
@@ -93,7 +114,6 @@ function showCheckout(event, tier, booking) {
   const checkout = document.querySelector('#checkout');
   clear(checkout);
 
-  const timer = el('p', { class: 'countdown', role: 'timer', text: '' });
   const errorBox = el('p', { role: 'alert', class: 'error', text: '' });
   const select = el('select', { id: 'card', name: 'card' }, [
     el('option', { value: 'tok_success', text: 'Test card that works' }),
@@ -107,33 +127,12 @@ function showCheckout(event, tier, booking) {
     payButton,
   ]);
 
-  // Count down to a fixed time, so a sleeping tab still shows the right number.
-  const holdUntil = new Date(booking.holdUntil).getTime();
-  let expired = false;
-  function tick() {
-    const seconds = Math.ceil((holdUntil - Date.now()) / 1000);
-    if (seconds <= 0) {
-      expired = true;
-      clearInterval(countdownTimer);
-      timer.textContent = 'Your hold has ended.';
-      payButton.disabled = true;
-      errorBox.textContent = 'The seats are no longer held. Please start again.';
-      checkout.append(el('p', {}, [el('a', { href: `/event?id=${encodeURIComponent(event.id)}`, text: 'Start again' })]));
-      return;
-    }
-    timer.textContent = `Seats held for ${formatCountdown(seconds)}`;
-  }
-  tick();
-  countdownTimer = setInterval(tick, 1000);
-
   form.addEventListener('submit', async (submitEvent) => {
     submitEvent.preventDefault();
-    if (expired) return;
     errorBox.textContent = '';
     payButton.disabled = true;
     try {
       const paid = await api.pay(booking.reference, select.value);
-      clearInterval(countdownTimer);
       showConfirmation(event, tier, paid);
     } catch (error) {
       errorBox.textContent =
@@ -147,7 +146,6 @@ function showCheckout(event, tier, booking) {
     el('p', { text: `${booking.quantity} × ${tier.name} for ${event.title}` }),
     el('p', { class: 'price', text: `Total ${formatMoney(booking.amountCents)}` }),
     el('p', { class: 'meta', text: `Booking reference ${booking.reference}` }),
-    timer,
     form,
     errorBox,
   );

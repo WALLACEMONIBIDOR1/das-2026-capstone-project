@@ -57,9 +57,19 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     body: { events: await eventService.listOwnEvents(requireRole(request, 'organizer').id) },
   }));
 
+  router.get('/api/my/events/:id/bookings', async ({ request, params }) => ({
+    status: 200,
+    body: { bookings: await bookingService.listForEvent(requireRole(request, 'organizer').id, params.id) },
+  }));
+
   router.get('/api/events/:id', async ({ request, params }) => ({
     status: 200,
     body: await eventService.getEvent(optionalUser(request)?.id, params.id),
+  }));
+
+  router.patch('/api/events/:id', async ({ request, params, body }) => ({
+    status: 200,
+    body: await eventService.updateEvent(requireRole(request, 'organizer').id, params.id, body),
   }));
 
   router.post('/api/events/:id/tiers', async ({ request, params, body }) => ({

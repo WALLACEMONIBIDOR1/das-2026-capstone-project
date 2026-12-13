@@ -59,3 +59,16 @@ button:disabled { background: var(--line); border-color: var(--line); color: var
 #checkout { margin-top: 24px; border-color: var(--green); }
 #checkout:empty { display: none; }
 .countdown { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.site-nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.nav-user { color: #d5dcde; font-size: 0.95rem; }
+.nav-logout { padding: 6px 12px; background: transparent; color: #fff; border-color: #7c878a; }
+.auth-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+.stack-form { display: grid; gap: 14px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.compact-list { margin: 8px 0 12px; padding-left: 20px; }
+.badge-published, .badge-paid { background: var(--green); color: #fff; }
+.badge-draft, .badge-pending { background: #e6ecee; color: var(--ink); }
+.badge-cancelled { background: var(--muted); color: #fff; }

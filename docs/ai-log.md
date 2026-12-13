@@ -10,4 +10,12 @@
   - Domain files are present: `src/domain/errors.js`, `ids.js`, `inventory.js`, `waitlistQueue.js`, `validation.js`, `sorting.js`, `eventSearch.js`; `src/domain` uses only pure domain code (no I/O, no HTTP, no SQLite imports).
 - **What was wrong / What I changed:** Nothing. Build 1 was already complete: branch `build-1` exists locally and on `origin`; all Build 1 "Done when" criteria are satisfied (demo, benchmark, tests). No code modifications were needed.
 
+
+## Build 7
+
+### Prompt 1: connect the frontend, add organizer event editing & event bookings, and verify isolation
+- **What I asked:** Add `GET /api/my/events/:id/bookings` and `PATCH /api/events/:id` across both repositories and OpenAPI, rewrite `public/js/api.js` to use `fetch` with `Bearer` auth, add `session.js`, `nav.js`, `login.html`, `tickets.html`, and `organizer.html`, update `home.js`, `event.js`, and `docs.html`, and add `test/build7-connected.test.js`.
+- **What came back:** Implemented `listBookingsForEvent` in `memory.js` and `sqlite.js`, `updateEvent` in `eventService.js`, `listForEvent` in `bookingService.js`, `router.patch`, routes and OpenAPI schemas, the connected frontend pages and session/navigation helpers, and connected/isolation tests on both repositories.
+- **What was wrong (or "nothing"):** `test/openapi.test.js` maintains an explicit list of documented routes, so adding the two new endpoints required updating `test/openapi.test.js` alongside `src/http/openapi.js`. Also removed the mock `holdUntil` countdown from `public/js/pages/event.js` because the real API does not issue seat-hold expirations until Build 8.
+
 ---  
