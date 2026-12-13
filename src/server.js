@@ -3,11 +3,21 @@ import { pathToFileURL } from 'node:url';
 import { createAppServer } from './http/app.js';
 import { Router } from './http/router.js';
 import { registerApiRoutes } from './http/routes.js';
+import { runMaintenanceSweep } from './jobs/maintenance.js';
+import { createClock } from './lib/clock.js';
 import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
-import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+import { createWaitlistService } from './services/waitlistService.js';
+import {
+  AUTH_SECRET,
+  DATABASE_PATH,
+  HOLD_DURATION_MS,
+  MAINTENANCE_INTERVAL_MS,
+  PORT,
+  WAITLIST_OFFER_MS,
+} from './config.js';
 import { createAuthService } from './services/authService.js';
 
 // The one place where the layers are wired together. Tests call this too, and
@@ -16,14 +26,42 @@ import { createAuthService } from './services/authService.js';
 export function createTicketingServer({
   repository = createSqliteRepository(),
   paymentGateway = createMockPaymentGateway(),
+  clock = createClock(),
+  holdDurationMs = HOLD_DURATION_MS,
+  offerDurationMs = WAITLIST_OFFER_MS,
+  maintenanceIntervalMs = MAINTENANCE_INTERVAL_MS,
   // The secret that signs login tokens. Tests pass their own.
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'),
 } = {}) {
   const eventService = createEventService({ repository });
-  const bookingService = createBookingService({ repository, paymentGateway });
+  const waitlistService = createWaitlistService({ repository, clock, offerDurationMs, holdDurationMs });
+  const bookingService = createBookingService({
+    repository,
+    paymentGateway,
+    clock,
+    holdDurationMs,
+    waitlistService,
+  });
   const authService = createAuthService({ repository, authSecret });
-  const router = registerApiRoutes(new Router(), { eventService, bookingService, authService, authSecret });
-  return createAppServer({ router });
+  const router = registerApiRoutes(new Router(), {
+    eventService,
+    bookingService,
+    waitlistService,
+    authService,
+    authSecret,
+    now: clock.now,
+  });
+  const server = createAppServer({ router });
+
+  if (maintenanceIntervalMs > 0) {
+    const timer = setInterval(() => {
+      runMaintenanceSweep({ repository, waitlistService, clock }).catch(() => {});
+    }, maintenanceIntervalMs);
+    timer.unref();
+    server.on('close', () => clearInterval(timer));
+  }
+
+  return server;
 }
 
 // The real server keeps its data in a SQLite file, so it survives a restart.

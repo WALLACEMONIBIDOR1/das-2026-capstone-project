@@ -13,6 +13,7 @@ export function createMemoryRepository() {
   const events = new Map(); // eventId -> event
   const tiers = new Map(); // tierId -> tier
   const bookings = new Map(); // reference -> booking  (O(1) lookup by reference)
+  const waitlist = new Map(); // waitlistId -> entry (insertion order preserves FIFO)
 
   return {
     async insertUser(user) {
@@ -95,6 +96,60 @@ export function createMemoryRepository() {
     async updateBooking(booking) {
       bookings.set(booking.reference, copy(booking));
       return copy(booking);
+    },
+    async transitionBookingStatus(reference, expectedStatus, updates) {
+      const existing = bookings.get(reference);
+      if (!existing || existing.status !== expectedStatus) return undefined;
+      const updated = { ...existing, ...updates };
+      bookings.set(reference, copy(updated));
+      return copy(updated);
+    },
+    async listExpiredPendingBookings(nowIso) {
+      return [...bookings.values()]
+        .filter((b) => b.status === 'pending' && b.holdUntil && b.holdUntil <= nowIso)
+        .map(copy);
+    },
+
+    async insertWaitlistEntry(entry) {
+      waitlist.set(entry.id, copy(entry));
+      return copy(entry);
+    },
+    async findWaitlistEntry(id) {
+      return copy(waitlist.get(id));
+    },
+    async findActiveWaitlistEntry(tierId, userId) {
+      return copy(
+        [...waitlist.values()].find(
+          (entry) =>
+            entry.tierId === tierId &&
+            entry.userId === userId &&
+            (entry.status === 'waiting' || entry.status === 'offered'),
+        ),
+      );
+    },
+    async listWaitingForTier(tierId) {
+      return [...waitlist.values()]
+        .filter((entry) => entry.tierId === tierId && entry.status === 'waiting')
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map(copy);
+    },
+    async listWaitlistForUser(userId) {
+      return [...waitlist.values()]
+        .filter((entry) => entry.userId === userId)
+        .reverse()
+        .map(copy);
+    },
+    async listExpiredWaitlistOffers(nowIso) {
+      return [...waitlist.values()]
+        .filter((entry) => entry.status === 'offered' && entry.offerExpiresAt && entry.offerExpiresAt <= nowIso)
+        .map(copy);
+    },
+    async transitionWaitlistStatus(id, expectedStatus, updates) {
+      const existing = waitlist.get(id);
+      if (!existing || existing.status !== expectedStatus) return undefined;
+      const updated = { ...existing, ...updates };
+      waitlist.set(id, copy(updated));
+      return copy(updated);
     },
 
     close() {},

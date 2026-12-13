@@ -19,3 +19,22 @@
 - **What was wrong (or "nothing"):** `test/openapi.test.js` maintains an explicit list of documented routes, so adding the two new endpoints required updating `test/openapi.test.js` alongside `src/http/openapi.js`. Also removed the mock `holdUntil` countdown from `public/js/pages/event.js` because the real API does not issue seat-hold expirations until Build 8.
 
 ---  
+
+## Build 8: Refunds, waitlist, expiry, real test suite
+
+### Prompt 1: implement time-based refunds, controllable clock, waitlist offers with cascading expiry, and test suite
+- **What I asked:** Implement Build 8 end-to-end across controllable clock (`src/lib/clock.js`), pure domain refund policy (`src/domain/refundPolicy.js`), paid cancellation with CAS idempotency in `bookingService.js`, FIFO waitlist service (`src/services/waitlistService.js`), background maintenance sweep job (`src/jobs/maintenance.js`), frontend pages (`event.js`, `tickets.js`), OpenAPI specifications, and end-to-end lifecycle test suite (`test/build8-lifecycle.test.js`).
+- **What came back:** 
+  - Created `src/lib/clock.js` providing injectable `createClock()` and deterministic `createTestClock()` (`advance(ms)`, `set(iso)`).
+  - Created pure domain `src/domain/refundPolicy.js` calculating whole-cents refunds (`>= 7d -> 100%`, `>= 2d -> 50%` with `Math.floor`, `< 2d -> 0%`, `<= 0 -> EVENT_STARTED`).
+  - Added atomic compare-and-set status transitions (`transitionBookingStatus`, `transitionWaitlistStatus`), hold expiration queries, and waitlist management to `src/repositories/memory.js` and `src/repositories/sqlite.js`.
+  - Added `holdUntil` to pending bookings and updated `bookingService.js` to enforce hold expiration (`BOOKING_EXPIRED`), calculate policy refunds for paid cancellations, call `paymentGateway.refund`, release seats at most once, and trigger waitlist offers.
+  - Implemented `src/services/waitlistService.js` (`join`, `offerFreedSeats`, `acceptOffer`, `listMine`) and `src/jobs/maintenance.js` (sweeps expired unpaid holds and cascading expired waitlist offers).
+  - Added waitlist endpoints (`POST /api/events/:id/waitlist`, `POST /api/waitlist/:id/accept`, `GET /api/my/waitlist`) and OpenAPI documentation.
+  - Updated frontend pages: `public/js/pages/event.js` displays "Join waitlist" on sold-out tiers and live seat hold countdown during checkout; `public/js/pages/tickets.js` displays refund percentage and amount preview before confirming cancellation, along with a Waitlist & Offers section with active countdowns and acceptance buttons.
+  - Added `test/build8-lifecycle.test.js` verifying refund boundaries, double-cancel idempotency, unpaid hold expiration, late payment refusal, FIFO waitlist ordering, and multi-user offer cascades on both `memory` and `sqlite` repositories.
+- **What was wrong (or "nothing"):**
+  - In `test/api.test.js`, the pre-Build 8 test expected paid cancellation to fail with `INVALID_STATE`. In Build 8, paid cancellations now succeed and refund according to the policy; updated the test to expect 200 `refunded` and subsequent double-cancel rejection (`INVALID_TRANSITION`).
+  - In `test/sqliteRepository.test.js`, the booking key shape check needed to expect `holdUntil` alongside the existing booking fields.
+  - Synchronized `docs/openapi.json` via `npm run export:openapi`.
+

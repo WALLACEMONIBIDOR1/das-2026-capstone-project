@@ -118,3 +118,16 @@ export function pay(reference, paymentToken) {
 export function cancelBooking(reference) {
   return request('POST', `/api/bookings/${encodeURIComponent(reference)}/cancel`);
 }
+
+// --- Waitlist ---
+export function joinWaitlist(eventId, { tierId, quantity = 1 }) {
+  return request('POST', `/api/events/${encodeURIComponent(eventId)}/waitlist`, { tierId, quantity });
+}
+
+export function acceptWaitlistOffer(id) {
+  return request('POST', `/api/waitlist/${encodeURIComponent(id)}/accept`);
+}
+
+export function listMyWaitlist() {
+  return request('GET', '/api/my/waitlist');
+}

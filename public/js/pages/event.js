@@ -5,6 +5,23 @@ import { el, clear, formatMoney, formatDate } from '../ui.js';
 const page = document.querySelector('#page');
 const eventId = new URLSearchParams(location.search).get('id');
 let currentUser = null;
+let holdTimer = null;
+
+function clearHoldTimer() {
+  if (holdTimer) {
+    clearInterval(holdTimer);
+    holdTimer = null;
+  }
+}
+
+function formatCountdown(targetIso) {
+  const remainingMs = Date.parse(targetIso) - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 'Expired';
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
 
 function showError(message) {
   clear(page);
@@ -15,6 +32,7 @@ function showError(message) {
 }
 
 async function showEvent(notice) {
+  clearHoldTimer();
   clear(page);
   page.append(el('p', { role: 'status', class: 'status', text: 'Loading…' }));
   currentUser = getToken() ? await fetchMe() : null;
@@ -59,12 +77,12 @@ function tierRow(event, tier) {
   const message = el('p', { role: 'alert', class: 'error', text: '' });
 
   const canBook = currentUser?.role === 'attendee';
-  const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max, value: 1, disabled: soldOut || !canBook });
+  const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max: soldOut ? 10 : max, value: 1, disabled: !canBook });
   const button = el('button', {
     type: 'submit',
-    class: 'primary',
-    disabled: soldOut || !canBook,
-    text: soldOut ? 'Sold out' : canBook ? 'Book' : 'Attendee login required',
+    class: soldOut ? 'secondary' : 'primary',
+    disabled: !canBook,
+    text: soldOut ? (canBook ? 'Join waitlist' : 'Sold out') : canBook ? 'Book' : 'Attendee login required',
   });
 
   const form = el('form', { class: 'tier-form' }, [
@@ -72,20 +90,29 @@ function tierRow(event, tier) {
     input,
     button,
   ]);
+  const waitlistStatus = el('p', { role: 'status', class: 'status', text: '' });
 
   form.addEventListener('submit', async (submitEvent) => {
     submitEvent.preventDefault();
     const quantity = Number(input.value);
+    const upperBound = soldOut ? 10 : max;
     // Never trust the picker's max: people can type past it.
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) {
-      message.textContent = `Choose between 1 and ${max} tickets.`;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > upperBound) {
+      message.textContent = `Choose between 1 and ${upperBound} tickets.`;
       return;
     }
     message.textContent = '';
+    waitlistStatus.textContent = '';
     button.disabled = true;
     try {
-      const booking = await api.createBooking({ tierId: tier.id, quantity });
-      showCheckout(event, tier, booking);
+      if (soldOut) {
+        await api.joinWaitlist(event.id, { tierId: tier.id, quantity });
+        waitlistStatus.textContent = 'You are on the waitlist! Check My Tickets for offers.';
+        button.textContent = 'On waitlist';
+      } else {
+        const booking = await api.createBooking({ tierId: tier.id, quantity });
+        showCheckout(event, tier, booking);
+      }
     } catch (error) {
       if (error.code === 'SOLD_OUT') {
         // The page was out of date. Reload so it shows the real numbers.
@@ -106,15 +133,27 @@ function tierRow(event, tier) {
         : el('p', { class: 'meta', text: `${tier.seatsLeft} seats left` }),
     ]),
     form,
+    waitlistStatus,
     message,
   ]);
 }
 
 function showCheckout(event, tier, booking) {
+  clearHoldTimer();
   const checkout = document.querySelector('#checkout');
   clear(checkout);
 
   const errorBox = el('p', { role: 'alert', class: 'error', text: '' });
+  const countdownEl = booking.holdUntil
+    ? el('p', { class: 'meta', text: `Seat hold expires in ${formatCountdown(booking.holdUntil)}` })
+    : null;
+  if (countdownEl && booking.holdUntil) {
+    holdTimer = setInterval(() => {
+      const text = formatCountdown(booking.holdUntil);
+      countdownEl.textContent = text === 'Expired' ? 'Seat hold expired' : `Seat hold expires in ${text}`;
+      if (text === 'Expired') clearHoldTimer();
+    }, 1000);
+  }
   const select = el('select', { id: 'card', name: 'card' }, [
     el('option', { value: 'tok_success', text: 'Test card that works' }),
     el('option', { value: 'tok_declined', text: 'Test card that is declined' }),
@@ -133,6 +172,7 @@ function showCheckout(event, tier, booking) {
     payButton.disabled = true;
     try {
       const paid = await api.pay(booking.reference, select.value);
+      clearHoldTimer();
       showConfirmation(event, tier, paid);
     } catch (error) {
       errorBox.textContent =
@@ -146,6 +186,7 @@ function showCheckout(event, tier, booking) {
     el('p', { text: `${booking.quantity} × ${tier.name} for ${event.title}` }),
     el('p', { class: 'price', text: `Total ${formatMoney(booking.amountCents)}` }),
     el('p', { class: 'meta', text: `Booking reference ${booking.reference}` }),
+    countdownEl,
     form,
     errorBox,
   );
