@@ -54,7 +54,14 @@ CREATE TABLE IF NOT EXISTS bookings (
   hold_until      TEXT,
   paid_at         TEXT,
   cancelled_at    TEXT,
-  refunded_cents  INTEGER CHECK (refunded_cents IS NULL OR (typeof(refunded_cents) = 'integer' AND refunded_cents >= 0))
+  refunded_cents  INTEGER CHECK (refunded_cents IS NULL OR (typeof(refunded_cents) = 'integer' AND refunded_cents >= 0)),
+  checked_at      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS event_staff (
+  event_id        TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  user_id         TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  PRIMARY KEY (event_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS waitlist_entries (

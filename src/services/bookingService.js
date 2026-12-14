@@ -6,17 +6,25 @@
 // checks and takes the seats in one atomic step (`reserveSeats`), and the
 // number of rows it changed tells us whether we won the seat.
 
-import { HOLD_DURATION_MS } from '../config.js';
+import { HOLD_DURATION_MS, TICKET_SECRET } from '../config.js';
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { newId, referenceCode } from '../domain/ids.js';
 import { calculateRefund } from '../domain/refundPolicy.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { createClock } from '../lib/clock.js';
+import { signTicketToken } from '../lib/ticketToken.js';
 import { requireActor } from './eventService.js';
 
-function toPublicBooking(booking) {
+function toPublicBooking(booking, ticketSecret, clock) {
   const { id, userId, chargeId, ...visible } = booking;
+  if (ticketSecret && (booking.status === 'paid' || booking.status === 'checked_in')) {
+    visible.ticketToken = signTicketToken(
+      { reference: booking.reference, eventId: booking.eventId, tierId: booking.tierId },
+      ticketSecret,
+      { now: clock.now },
+    );
+  }
   return visible;
 }
 
@@ -27,7 +35,9 @@ export function createBookingService({
   clock = now ? createClock({ now }) : createClock(),
   holdDurationMs = HOLD_DURATION_MS,
   waitlistService,
+  ticketSecret = TICKET_SECRET,
 }) {
+  const presentBooking = (booking) => toPublicBooking(booking, ticketSecret, clock);
   async function getOwnBooking(actorId, reference) {
     const booking = await repository.findBookingByReference(String(reference).toUpperCase());
     if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
@@ -85,7 +95,7 @@ export function createBookingService({
         holdUntil,
       };
       try {
-        return toPublicBooking(await repository.insertBooking(booking));
+        return presentBooking(await repository.insertBooking(booking));
       } catch (error) {
         // The seats are ours but the booking was not saved: give them back.
         await repository.releaseSeats(tierId, quantity);
@@ -131,7 +141,7 @@ export function createBookingService({
     },
 
     async getBooking(actorId, reference) {
-      return toPublicBooking(await getOwnBooking(requireActor(actorId), reference));
+      return presentBooking(await getOwnBooking(requireActor(actorId), reference));
     },
 
     async pay(actorId, reference, input) {
@@ -163,7 +173,7 @@ export function createBookingService({
       if (!paid) {
         throw new DomainError('INVALID_TRANSITION', `Cannot transition booking from ${booking.status} to paid`);
       }
-      return toPublicBooking(paid);
+      return presentBooking(paid);
     },
 
     async cancel(actorId, reference) {
@@ -180,7 +190,7 @@ export function createBookingService({
         }
         await repository.releaseSeats(booking.tierId, booking.quantity);
         if (waitlistService) await waitlistService.offerFreedSeats(booking.tierId);
-        return toPublicBooking(cancelled);
+        return presentBooking(cancelled);
       }
 
       if (booking.status === 'paid') {
@@ -215,7 +225,7 @@ export function createBookingService({
 
         await repository.releaseSeats(booking.tierId, booking.quantity);
         if (waitlistService) await waitlistService.offerFreedSeats(booking.tierId);
-        return toPublicBooking(refunded);
+        return presentBooking(refunded);
       }
 
       assertTransition(booking.status, 'cancelled');

@@ -60,6 +60,7 @@ const toBooking = (row) =>
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
     refundedCents: row.refunded_cents,
+    checkedAt: row.checked_at,
   });
 
 const toWaitlistEntry = (row) =>
@@ -119,14 +120,14 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
 
     insertBooking: db.prepare(
       `INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents,
-                             status, charge_id, created_at, hold_until, paid_at, cancelled_at, refunded_cents)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             status, charge_id, created_at, hold_until, paid_at, cancelled_at, refunded_cents, checked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'),
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC, rowid DESC'),
     listBookingsForEvent: db.prepare('SELECT * FROM bookings WHERE event_id = ? ORDER BY created_at DESC, rowid DESC'),
     updateBooking: db.prepare(
-      `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, refunded_cents = ?
+      `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, refunded_cents = ?, checked_at = ?
        WHERE reference = ?`,
     ),
     transitionBookingStatus: db.prepare(
@@ -135,12 +136,17 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
            charge_id = COALESCE(?, charge_id),
            paid_at = COALESCE(?, paid_at),
            cancelled_at = COALESCE(?, cancelled_at),
-           refunded_cents = COALESCE(?, refunded_cents)
-       WHERE reference = ? AND status = ?`,
+           refunded_cents = COALESCE(?, refunded_cents),
+           checked_at = COALESCE(?, checked_at)
+       WHERE reference = ? AND (status = ? OR (? = 'checked_in' AND status = 'checked_in'))`,
     ),
     listExpiredPendingBookings: db.prepare(
       `SELECT * FROM bookings WHERE status = 'pending' AND hold_until IS NOT NULL AND hold_until <= ?`,
     ),
+
+    assignStaff: db.prepare('INSERT OR REPLACE INTO event_staff (event_id, user_id) VALUES (?, ?)'),
+    isStaffAssigned: db.prepare('SELECT 1 FROM event_staff WHERE event_id = ? AND user_id = ?'),
+    hasStaffAssignedForEvent: db.prepare('SELECT 1 FROM event_staff WHERE event_id = ? LIMIT 1'),
 
     insertWaitlistEntry: db.prepare(
       `INSERT INTO waitlist_entries (id, event_id, tier_id, user_id, quantity, status, created_at, offered_at, offer_expires_at, booking_reference)
@@ -237,6 +243,15 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       return sql.releaseSeats.run(quantity, tierId, quantity).changes === 1;
     },
 
+    async assignStaff(eventId, userId) {
+      sql.assignStaff.run(eventId, userId);
+    },
+    async isStaffAssigned(eventId, userId) {
+      const hasAny = sql.hasStaffAssignedForEvent.get(eventId);
+      if (!hasAny) return true;
+      return Boolean(sql.isStaffAssigned.get(eventId, userId));
+    },
+
     async insertBooking(booking) {
       sql.ensureUser.run(booking.userId);
       sql.insertBooking.run(
@@ -254,6 +269,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.paidAt ?? null,
         booking.cancelledAt ?? null,
         booking.refundedCents ?? null,
+        booking.checkedAt ?? null,
       );
       return findBooking(booking.reference);
     },
@@ -273,6 +289,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.paidAt ?? null,
         booking.cancelledAt ?? null,
         booking.refundedCents ?? null,
+        booking.checkedAt ?? null,
         booking.reference,
       );
       return findBooking(booking.reference);
@@ -284,8 +301,10 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         updates.paidAt ?? null,
         updates.cancelledAt ?? null,
         updates.refundedCents ?? null,
+        updates.checkedAt ?? null,
         reference,
         expectedStatus,
+        updates.status,
       );
       if (result.changes !== 1) return undefined;
       return findBooking(reference);

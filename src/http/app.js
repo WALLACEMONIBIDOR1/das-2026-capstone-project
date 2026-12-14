@@ -5,6 +5,8 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError } from '../domain/errors.js';
 import { Router } from './router.js';
+import { applySecurityHeaders } from './securityHeaders.js';
+import { createRateLimiter } from '../lib/rateLimit.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
 const CONTENT_TYPES = {
@@ -41,7 +43,11 @@ const STATUS_BY_CODE = {
   ALREADY_ON_WAITLIST: 409,
   OFFER_EXPIRED: 409,
   EVENT_STARTED: 409,
+  ALREADY_CHECKED_IN: 409,
+  RATE_LIMIT_EXCEEDED: 429,
 };
+
+const rateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: process.env.NODE_ENV === 'test' ? 10000 : 200 });
 
 function sendJson(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -51,6 +57,7 @@ function sendJson(response, status, body) {
 function sendError(response, status, code, message) {
   sendJson(response, status, { error: { code, message } });
 }
+
 
 async function readJsonBody(request) {
   const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
@@ -132,8 +139,21 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
   }
 
   return createServer(async (request, response) => {
+    applySecurityHeaders(response);
     try {
       const url = new URL(request.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/')) {
+        const limit = rateLimiter(request);
+        if (!limit.allowed) {
+          response.writeHead(429, {
+            'content-type': 'application/json; charset=utf-8',
+            'retry-after': String(limit.retryAfter),
+          });
+          response.end(JSON.stringify({ error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests. Please try again later.' } }));
+          return;
+        }
+      }
+
       const route = router.match(request.method ?? 'GET', url.pathname);
       const body = await readJsonBody(request);
 

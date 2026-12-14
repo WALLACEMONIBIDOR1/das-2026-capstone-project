@@ -1,6 +1,7 @@
 import * as api from '../api.js';
 import { requireRole } from '../session.js';
 import { clear, el, formatDate, formatMoney } from '../ui.js';
+import { renderQR } from '../qr.js';
 
 const status = document.querySelector('#status');
 const errorBox = document.querySelector('#error');
@@ -96,50 +97,57 @@ function bookingCard(booking, countdownTargets) {
       }
     });
     actions.push(payForm);
-  } else if (booking.status === 'paid' && booking.event?.startsAt) {
-    const previewContainer = el('div', { class: 'refund-preview' });
-    const cancelTrigger = el('button', {
-      type: 'button',
-      text: 'Cancel & refund',
-      onclick: () => {
-        clear(previewContainer);
-        const preview = previewRefund(booking.amountCents, booking.event.startsAt);
-        if (!preview.eligible) {
-          cardError.textContent = 'This event has already started and cannot be cancelled.';
-          return;
-        }
-        const confirmBtn = el('button', {
-          type: 'button',
-          class: 'primary',
-          text: `Confirm cancel (${formatMoney(preview.refundedCents)} refund)`,
-          onclick: async () => {
-            cardError.textContent = '';
-            confirmBtn.disabled = true;
-            try {
-              await api.cancelBooking(booking.reference);
-              await loadAll();
-            } catch (error) {
-              cardError.textContent = error.message;
-              confirmBtn.disabled = false;
-            }
-          },
-        });
-        const keepBtn = el('button', {
-          type: 'button',
-          text: 'Keep booking',
-          onclick: () => clear(previewContainer),
-        });
-        previewContainer.append(
-          el('p', {
-            class: 'meta',
-            text: `Refund policy: ${preview.percentage}% (${formatMoney(preview.refundedCents)} of ${formatMoney(booking.amountCents)}).`,
-          }),
-          confirmBtn,
-          keepBtn,
-        );
-      },
-    });
-    actions.push(cancelTrigger, previewContainer);
+  } else if ((booking.status === 'paid' || booking.status === 'checked_in') && booking.ticketToken) {
+    if (booking.status === 'paid' && booking.event?.startsAt) {
+      const previewContainer = el('div', { class: 'refund-preview' });
+      const cancelTrigger = el('button', {
+        type: 'button',
+        text: 'Cancel & refund',
+        onclick: () => {
+          clear(previewContainer);
+          const preview = previewRefund(booking.amountCents, booking.event.startsAt);
+          if (!preview.eligible) {
+            cardError.textContent = 'This event has already started and cannot be cancelled.';
+            return;
+          }
+          const confirmBtn = el('button', {
+            type: 'button',
+            class: 'primary',
+            text: `Confirm cancel (${formatMoney(preview.refundedCents)} refund)`,
+            onclick: async () => {
+              cardError.textContent = '';
+              confirmBtn.disabled = true;
+              try {
+                await api.cancelBooking(booking.reference);
+                await loadAll();
+              } catch (error) {
+                cardError.textContent = error.message;
+                confirmBtn.disabled = false;
+              }
+            },
+          });
+          const keepBtn = el('button', {
+            type: 'button',
+            text: 'Keep booking',
+            onclick: () => clear(previewContainer),
+          });
+          previewContainer.append(
+            el('p', {
+              class: 'meta',
+              text: `Refund policy: ${preview.percentage}% (${formatMoney(preview.refundedCents)} of ${formatMoney(booking.amountCents)}).`,
+            }),
+            confirmBtn,
+            keepBtn,
+          );
+        },
+      });
+      actions.push(cancelTrigger, previewContainer);
+    }
+    const qrContainer = el('div', { class: 'qr-container' }, [
+      renderQR(booking.ticketToken, 140),
+      el('p', { class: 'meta', text: `Ticket Token: ${booking.ticketToken}` }),
+    ]);
+    actions.push(qrContainer);
   }
 
   return el('li', { class: 'card' }, [

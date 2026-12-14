@@ -39,6 +39,7 @@ describe('OpenAPI document', () => {
       'GET /api/bookings/{reference}',
       'POST /api/bookings/{reference}/pay',
       'POST /api/bookings/{reference}/cancel',
+      'POST /api/checkin',
       'POST /api/events/{id}/waitlist',
       'POST /api/waitlist/{id}/accept',
       'GET /api/my/waitlist',
