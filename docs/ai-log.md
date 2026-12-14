@@ -38,3 +38,23 @@
   - In `test/sqliteRepository.test.js`, the booking key shape check needed to expect `holdUntil` alongside the existing booking fields.
   - Synchronized `docs/openapi.json` via `npm run export:openapi`.
 
+## Build 9: Cryptographically Signed QR Tickets, Staff Check-In, & Security Hardening
+
+### Prompt 1: implement Build 9 end-to-end
+- **What I asked:** Implement Build 9 end-to-end:
+  - Cryptographically signed QR tickets (`src/lib/ticketToken.js`) using `node:crypto` HMAC-SHA256 signing and verification.
+  - Staff check-in service (`src/services/checkinService.js`) and `POST /api/checkin` (guarded by `requireRole('staff')` + staff assignment check for that event) enforcing HMAC verification, paid booking state, event matching, atomic transition to `checked_in`, and duplicate scan rejection (`ALREADY_CHECKED_IN`).
+  - QR rendering (`public/js/qr.js`) on `public/tickets.html` for paid/checked-in tickets, and `public/checkin.html` + `public/js/pages/checkin.js` linked in `public/js/nav.js` for `staff`.
+  - Security hardening: `src/http/securityHeaders.js` (CSP, nosniff, frame options, referrer policy) and `src/lib/rateLimit.js` (in-memory per-IP rate limiter protecting sensitive endpoints with 429 and Retry-After).
+  - Environment configuration (`src/config.js`, `.env.example`, `.gitignore`, `docs/security-checklist.md`).
+  - OpenAPI updates (`src/http/openapi.js` and `docs/openapi.json`), GitHub Actions CI workflow (`.github/workflows/ci.yml` targeting Node 22), and comprehensive test suite (`test/build9-checkin-security.test.js`).
+- **What came back:**
+  - Created `src/lib/ticketToken.js` with HMAC-SHA256 sign and verify functions using constant-time `timingSafeEqual`.
+  - Added `checked_at` column and `event_staff` table to SQLite schema & migration, plus repository methods (`assignStaff`, `isStaffAssigned`, etc.) across `memory.js` and `sqlite.js`.
+  - Created `src/services/checkinService.js` and wired `POST /api/checkin` in `src/http/routes.js` and `src/server.js`.
+  - Implemented `public/js/qr.js` (SVG QR generator) and rendered QR codes/tokens on `public/tickets.html`, along with `public/checkin.html` and `public/js/pages/checkin.js` for staff.
+  - Created `src/http/securityHeaders.js` and `src/lib/rateLimit.js`, integrating security headers and rate limiting into `src/http/app.js`.
+  - Updated `src/config.js`, created `.env.example`, and wrote `docs/security-checklist.md`.
+  - Updated OpenAPI docs (`src/http/openapi.js` and `docs/openapi.json`), added `.github/workflows/ci.yml`, and created `test/build9-checkin-security.test.js`.
+  - Verified `npm test`: all 221 tests passed with 0 failures across both `memory` and `sqlite` repositories.
+

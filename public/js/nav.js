@@ -10,6 +10,7 @@ function renderNav(header, user) {
     el('a', { href: '/', text: 'Events' }),
     user?.role === 'attendee' ? el('a', { href: '/tickets', text: 'My tickets' }) : null,
     user?.role === 'organizer' ? el('a', { href: '/organizer', text: 'Organizer' }) : null,
+    user?.role === 'staff' ? el('a', { href: '/checkin', text: 'Check-in' }) : null,
     el('a', { href: '/docs', text: 'API docs' }),
   ];
 

@@ -17,7 +17,11 @@ export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 // a restart.
 export const AUTH_SECRET = process.env.AUTH_SECRET || undefined;
 
+// Build 9: the secret that signs QR ticket tokens.
+export const TICKET_SECRET = process.env.TICKET_SECRET || undefined;
+
 // Build 8: unpaid booking hold duration, waitlist offer window, and sweep interval.
 export const HOLD_DURATION_MS = 15 * 60 * 1000;
 export const WAITLIST_OFFER_MS = 15 * 60 * 1000;
 export const MAINTENANCE_INTERVAL_MS = 30 * 1000;
+

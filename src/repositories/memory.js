@@ -14,8 +14,17 @@ export function createMemoryRepository() {
   const tiers = new Map(); // tierId -> tier
   const bookings = new Map(); // reference -> booking  (O(1) lookup by reference)
   const waitlist = new Map(); // waitlistId -> entry (insertion order preserves FIFO)
+  const eventStaff = new Set(); // "eventId:userId"
 
   return {
+    async assignStaff(eventId, userId) {
+      eventStaff.add(`${eventId}:${userId}`);
+    },
+    async isStaffAssigned(eventId, userId) {
+      const assignedAny = [...eventStaff.values()].some((k) => k.startsWith(`${eventId}:`));
+      if (!assignedAny) return true;
+      return eventStaff.has(`${eventId}:${userId}`);
+    },
     async insertUser(user) {
       if ([...users.values()].some((existing) => existing.email === user.email)) {
         throw new Error('UNIQUE constraint failed: users.email');

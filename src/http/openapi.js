@@ -379,6 +379,34 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/checkin': {
+      post: {
+        tags: ['System'],
+        summary: 'Staff check-in',
+        description: 'Verifies signed QR ticket payload and transitions booking status to `checked_in`. Requires staff role and event assignment.',
+        operationId: 'checkInTicket',
+        security: asUser,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['eventId', 'ticketToken'],
+            properties: {
+              eventId: { type: 'string' },
+              ticketToken: { type: 'string' },
+            },
+          }),
+        },
+        responses: {
+          200: { description: 'Successful check-in.', ...json(ref('Booking')) },
+          400: errors.validation,
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+          409: errorResponse('Already checked in, wrong event, or invalid state.', ['ALREADY_CHECKED_IN', 'INVALID_TRANSITION', 'INVALID_STATE']),
+        },
+      },
+    },
     '/api/events/{id}/waitlist': {
       post: {
         tags: ['Waitlist'],

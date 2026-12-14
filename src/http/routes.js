@@ -26,7 +26,7 @@ function searchCriteria(query) {
 
 export function registerApiRoutes(
   router,
-  { eventService, bookingService, waitlistService, authService, authSecret, now },
+  { eventService, bookingService, waitlistService, authService, checkinService, authSecret, now },
 ) {
   const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now });
 
@@ -38,6 +38,12 @@ export function registerApiRoutes(
   router.get('/api/auth/me', async ({ request }) => ({
     status: 200,
     body: await authService.me(requireUser(request).id),
+  }));
+
+  // --- Check-in: staff only ---
+  router.post('/api/checkin', async ({ request, body }) => ({
+    status: 200,
+    body: await checkinService.checkIn(requireRole(request, 'staff').id, body),
   }));
 
   // --- Events: organizers write, everyone reads ---

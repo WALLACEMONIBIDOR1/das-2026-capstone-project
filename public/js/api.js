@@ -131,3 +131,9 @@ export function acceptWaitlistOffer(id) {
 export function listMyWaitlist() {
   return request('GET', '/api/my/waitlist');
 }
+
+// --- Check-in ---
+export function checkInTicket({ eventId, ticketToken }) {
+  return request('POST', '/api/checkin', { eventId, ticketToken });
+}
+

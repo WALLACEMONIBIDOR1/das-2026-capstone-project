@@ -16,9 +16,11 @@ import {
   HOLD_DURATION_MS,
   MAINTENANCE_INTERVAL_MS,
   PORT,
+  TICKET_SECRET,
   WAITLIST_OFFER_MS,
 } from './config.js';
 import { createAuthService } from './services/authService.js';
+import { createCheckinService } from './services/checkinService.js';
 
 // The one place where the layers are wired together. Tests call this too, and
 // can pass in their own repository or payment gateway. With no repository, it
@@ -32,6 +34,7 @@ export function createTicketingServer({
   maintenanceIntervalMs = MAINTENANCE_INTERVAL_MS,
   // The secret that signs login tokens. Tests pass their own.
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'),
+  ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'),
 } = {}) {
   const eventService = createEventService({ repository });
   const waitlistService = createWaitlistService({ repository, clock, offerDurationMs, holdDurationMs });
@@ -43,11 +46,13 @@ export function createTicketingServer({
     waitlistService,
   });
   const authService = createAuthService({ repository, authSecret });
+  const checkinService = createCheckinService({ repository, ticketSecret, clock });
   const router = registerApiRoutes(new Router(), {
     eventService,
     bookingService,
     waitlistService,
     authService,
+    checkinService,
     authSecret,
     now: clock.now,
   });
